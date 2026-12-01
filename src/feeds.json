@@ -1,0 +1,222 @@
+[
+ {
+  "url": "https://feeds.elpais.com/mrss-s/pages/ep/site/elpais.com/portada",
+  "outlet": "El País"
+ },
+ {
+  "url": "https://www.eldiario.es/rss/",
+  "outlet": "elDiario.es"
+ },
+ {
+  "url": "https://www.infolibre.es/rss/",
+  "outlet": "InfoLibre"
+ },
+ {
+  "url": "https://www.lavanguardia.com/rss/home.xml",
+  "outlet": "La Vanguardia"
+ },
+ {
+  "url": "https://www.lavanguardia.com/rss/internacional.xml",
+  "outlet": "La Vanguardia"
+ },
+ {
+  "url": "https://www.lavanguardia.com/rss/economia.xml",
+  "outlet": "La Vanguardia"
+ },
+ {
+  "url": "https://www.lavanguardia.com/rss/politica.xml",
+  "outlet": "La Vanguardia"
+ },
+ {
+  "url": "https://rss.elconfidencial.com/espana/",
+  "outlet": "El Confidencial"
+ },
+ {
+  "url": "https://rss.elconfidencial.com/mundo/",
+  "outlet": "El Confidencial"
+ },
+ {
+  "url": "https://rss.elconfidencial.com/economia/",
+  "outlet": "El Confidencial"
+ },
+ {
+  "url": "https://www.elespanol.com/rss/",
+  "outlet": "El Español"
+ },
+ {
+  "url": "https://www.20minutos.es/rss/",
+  "outlet": "20 Minutos"
+ },
+ {
+  "url": "https://www.20minutos.es/rss/internacional/",
+  "outlet": "20 Minutos"
+ },
+ {
+  "url": "https://www.20minutos.es/rss/economia/",
+  "outlet": "20 Minutos"
+ },
+ {
+  "url": "https://www.20minutos.es/rss/nacional/",
+  "outlet": "20 Minutos"
+ },
+ {
+  "url": "https://e00-elmundo.uecdn.es/elmundo/rss/portada.xml",
+  "outlet": "El Mundo"
+ },
+ {
+  "url": "https://e00-elmundo.uecdn.es/elmundo/rss/internacional.xml",
+  "outlet": "El Mundo"
+ },
+ {
+  "url": "https://e00-elmundo.uecdn.es/elmundo/rss/economia.xml",
+  "outlet": "El Mundo"
+ },
+ {
+  "url": "https://e00-elmundo.uecdn.es/elmundo/rss/espana.xml",
+  "outlet": "El Mundo"
+ },
+ {
+  "url": "https://www.abc.es/rss/2.0/espana/",
+  "outlet": "ABC"
+ },
+ {
+  "url": "https://www.abc.es/rss/2.0/internacional/",
+  "outlet": "ABC"
+ },
+ {
+  "url": "https://www.abc.es/rss/2.0/economia/",
+  "outlet": "ABC"
+ },
+ {
+  "url": "https://www.larazon.es/rss/espana.xml",
+  "outlet": "La Razón"
+ },
+ {
+  "url": "https://www.larazon.es/rss/internacional.xml",
+  "outlet": "La Razón"
+ },
+ {
+  "url": "https://www.larazon.es/rss/economia.xml",
+  "outlet": "La Razón"
+ },
+ {
+  "url": "https://okdiario.com/rss",
+  "outlet": "OK Diario"
+ },
+ {
+  "url": "https://www.cope.es/api/es/news/rss.xml",
+  "outlet": "COPE"
+ },
+ {
+  "url": "https://maldita.es/feed/",
+  "outlet": "Maldita.es"
+ },
+ {
+  "url": "https://www.newtral.es/feed/",
+  "outlet": "Newtral"
+ },
+ {
+  "url": "https://e00-expansion.uecdn.es/rss/portada.xml",
+  "outlet": "Expansión"
+ },
+ {
+  "url": "https://www.elperiodico.com/es/rss/internacional/rss.xml",
+  "outlet": "El Periódico"
+ },
+ {
+  "url": "https://www.elperiodico.com/es/rss/politica/rss.xml",
+  "outlet": "El Periódico"
+ },
+ {
+  "url": "https://www.huffingtonpost.es/feeds/index.xml",
+  "outlet": "El HuffPost"
+ },
+ {
+  "url": "https://www.elindependiente.com/feed/",
+  "outlet": "El Independiente"
+ },
+ {
+  "url": "https://www.jornada.com.mx/rss/edicion.xml",
+  "outlet": "La Jornada"
+ },
+ {
+  "url": "https://expansion.mx/rss",
+  "outlet": "Expansión MX"
+ },
+ {
+  "url": "https://www.excelsior.com.mx/rss/nacional",
+  "outlet": "Excélsior"
+ },
+ {
+  "url": "https://www.elfinanciero.com.mx/rss/",
+  "outlet": "El Financiero MX"
+ },
+ {
+  "url": "https://www.sinembargo.mx/feed",
+  "outlet": "SinEmbargo"
+ },
+ {
+  "url": "https://www.pagina12.com.ar/arc/outboundfeeds/rss/?outputType=xml",
+  "outlet": "Página/12"
+ },
+ {
+  "url": "https://www.infobae.com/arc/outboundfeeds/rss/?outputType=xml",
+  "outlet": "Infobae"
+ },
+ {
+  "url": "https://www.perfil.com/feed",
+  "outlet": "Perfil"
+ },
+ {
+  "url": "https://www.lanacion.com.ar/arc/outboundfeeds/rss/?outputType=xml",
+  "outlet": "La Nación AR"
+ },
+ {
+  "url": "https://www.clarin.com/rss/lo-ultimo/",
+  "outlet": "Clarín"
+ },
+ {
+  "url": "https://www.ambito.com/rss/home.xml",
+  "outlet": "Ámbito"
+ },
+ {
+  "url": "https://chequeado.com/feed/",
+  "outlet": "Chequeado"
+ },
+ {
+  "url": "https://www.eltiempo.com/rss/colombia.xml",
+  "outlet": "El Tiempo"
+ },
+ {
+  "url": "https://www.semana.com/arc/outboundfeeds/rss/?outputType=xml",
+  "outlet": "Semana"
+ },
+ {
+  "url": "https://www.elcolombiano.com/rss/portada.xml",
+  "outlet": "El Colombiano"
+ },
+ {
+  "url": "https://www.ciperchile.cl/feed/",
+  "outlet": "CIPER"
+ },
+ {
+  "url": "https://www.elmostrador.cl/feed/",
+  "outlet": "El Mostrador"
+ },
+ {
+  "url": "https://www.latercera.com/arc/outboundfeeds/rss/?outputType=xml",
+  "outlet": "La Tercera"
+ },
+ {
+  "url": "https://larepublica.pe/rss/politica",
+  "outlet": "La República PE"
+ },
+ {
+  "url": "https://elcomercio.pe/arcio/rss/",
+  "outlet": "El Comercio PE"
+ },
+ {
+  "url": "https://rpp.pe/rss",
+  "outlet": "RPP Noticias"
+ }
+]

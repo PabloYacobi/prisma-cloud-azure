@@ -1,0 +1,74 @@
+# CI/CD: test on every push; on main, build the image in ACR and roll it out to
+# the two jobs and the API, then deploy the Azure Function's code package. Replaces "the VPS pulls main onto itself at the
+# start of every AI pass" (anyone who could push to main ran code on the server with the
+# service-role key) with an immutable, tested image and an explicit rollout.
+#
+# Auth: GitHub OIDC -> Entra app with a federated credential (no stored Azure
+# password). Repo secrets: AZURE_CLIENT_ID, AZURE_TENANT_ID, AZURE_SUBSCRIPTION_ID.
+# Repo variables: AZURE_RG, ACR_NAME, PREFIX, FUNCTION_APP.
+name: ci-cd
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  id-token: write
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env: { POSTGRES_PASSWORD: postgres }
+        ports: ["5432:5432"]
+        options: --health-cmd pg_isready --health-interval 2s --health-retries 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+        env: { PGHOST: localhost, PGUSER: postgres, PGPASSWORD: postgres }
+
+  deploy:
+    needs: test
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - uses: actions/checkout@v4
+      - uses: azure/login@v2
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+      # Azure for Students does not allow ACR Tasks (az acr build -> TasksOperationsNotAllowed),
+      # so the runner builds the image from our Dockerfile and pushes it to our ACR.
+      - name: Build image and push to ACR
+        run: |
+          az acr login -n "${{ vars.ACR_NAME }}"
+          LOGIN="$(az acr show -n "${{ vars.ACR_NAME }}" --query loginServer -o tsv)"
+          docker build -t "$LOGIN/pipeline:${{ github.sha }}" .
+          docker push "$LOGIN/pipeline:${{ github.sha }}"
+      - name: Roll out
+        run: |
+          IMG="$(az acr show -n "${{ vars.ACR_NAME }}" --query loginServer -o tsv)/pipeline:${{ github.sha }}"
+          for j in ingest pass; do
+            az containerapp job update -g "${{ vars.AZURE_RG }}" -n "${{ vars.PREFIX }}-$j" --image "$IMG" -o none
+          done
+          az containerapp update -g "${{ vars.AZURE_RG }}" -n "${{ vars.PREFIX }}-api" --image "$IMG" -o none
+          echo "rolled out $IMG"
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - name: Package the Azure Function
+        run: |
+          npm ci --no-audit --no-fund
+          bash scripts/package-function.sh
+      - name: Deploy the Azure Function
+        run: |
+          az functionapp deployment source config-zip -g "${{ vars.AZURE_RG }}" -n "${{ vars.FUNCTION_APP }}" --src .build/function.zip -o none
+          az functionapp function list -g "${{ vars.AZURE_RG }}" -n "${{ vars.FUNCTION_APP }}" --query "[].name" -o tsv

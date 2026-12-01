@@ -1,0 +1,47 @@
+# Local stack: Postgres + the API, plus one-shot job containers.
+#   docker compose up -d db api
+#   docker compose run --rm ingest
+#   docker compose run --rm on-demand   (local stand-in for the Azure Function: drains the Postgres queue)
+#   docker compose run --rm pass
+#   open http://localhost:8080
+x-app: &app
+  build: .
+  depends_on: { db: { condition: service_healthy } }
+  environment:
+    PGHOST: db
+    PGUSER: postgres
+    PGPASSWORD: postgres
+    PGDATABASE: prisma
+    QUEUE_BACKEND: postgres
+    EMBED_BACKEND: ${EMBED_BACKEND:-minilm}
+    FEED_FIXTURE_DIR: ${FEED_FIXTURE_DIR:-}
+    SYNTH_MIN_OUTLETS: ${SYNTH_MIN_OUTLETS:-6}
+    BREAKING_NEWS_MODE: ${BREAKING_NEWS_MODE:-fire}
+    LLM_BASE_URL: ${LLM_BASE_URL:-}
+    LLM_API_KEY: ${LLM_API_KEY:-}
+    LLM_MODEL: ${LLM_MODEL:-gpt-4o-mini}
+  volumes:
+    - ./test/fixtures:/app/test/fixtures:ro
+
+services:
+  db:
+    image: postgres:16
+    environment: { POSTGRES_PASSWORD: postgres, POSTGRES_DB: prisma }
+    ports: ["5432:5432"]
+    healthcheck: { test: ["CMD", "pg_isready", "-U", "postgres"], interval: 2s, retries: 20 }
+  api:
+    <<: *app
+    command: ["api"]
+    ports: ["8080:8080"]
+  ingest:
+    <<: *app
+    command: ["ingest"]
+    profiles: ["jobs"]
+  pass:
+    <<: *app
+    command: ["pass"]
+    profiles: ["jobs"]
+  on-demand:
+    <<: *app
+    command: ["on-demand"]
+    profiles: ["jobs"]
