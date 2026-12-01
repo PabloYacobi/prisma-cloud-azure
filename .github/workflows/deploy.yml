@@ -36,7 +36,9 @@ jobs:
 
   deploy:
     needs: test
-    if: github.ref == 'refs/heads/main'
+    # Skipped (not failed) until the repo is connected to Azure: set the repo
+    # variables and OIDC secrets listed at the top of this file to turn it on.
+    if: github.ref == 'refs/heads/main' && vars.AZURE_RG != ''
     runs-on: ubuntu-latest
     environment: production
     steps:
