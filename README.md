@@ -427,12 +427,16 @@ too many for a B1ms. We would lower `functionMaxInstances` or add a connection p
 
 ## Team
 
-| Member | Presented |
-|---|---|
-| Ram | Slides 1–4 |
-| Lenard | Slides 5–9 |
-| Manu | Slides 10–16 |
-| Pablo | Slides 17–22 and the demo. Built the original Prisma app; hosts the Azure subscription and this repository |
+Each member presented one part and is the point of contact for one area of the code:
+
+| Member | Presented | Code area | Main files |
+|---|---|---|---|
+| Ram | Slides 1–4: the product and today's system | **Collect** | `src/jobs/ingest.ts`, `src/steps/` (`fetch`, `ogImages`, `embed`, `breaking`), `src/lib/` (`embed`, `text`), `src/feeds.json` |
+| Lenard | Slides 5–9: why move, and the Azure design | **Infrastructure and data** | `infra/`, `migrations/`, `src/lib/` (`db`, `config`) |
+| Manu | Slides 10–16: Function, containers, security, cost | **Function, queue and container** | `src/functions/`, `host.json`, `src/jobs/onDemand.ts`, `src/lib/queue.ts`, `src/cli.ts`, `Dockerfile`, `docker-compose.yml`, `scripts/package-function.sh` |
+| Pablo | Slides 17–22: demo, results, lessons | **Writing, API and release** | `src/jobs/` (`pass`, `run`), `src/steps/` (`cluster`, `synthesize`, `publish`), `src/lib/` (`spend`, `log`), `src/api/`, `scripts/deploy.sh`, `.github/`, `test/` |
+
+Pablo also built the original Prisma app, and hosts the Azure subscription and this repository.
 
 ## AI acknowledgement
 
@@ -440,8 +444,8 @@ We acknowledge the use of [Claude Code](https://claude.com/claude-code) (Anthrop
 
 - **Understand the original pipeline:** break down what runs on the Oracle VM and match each process with the
   Azure service that does the same job.
-- **Write code:** help write and review the code in this repository, including the Azure Function, the Bicep
-  template, the deploy script, the tests and the CI workflow.
+- **Develop the code:** it helped us develop the code in this repository, including the Azure Function, the Bicep
+  template, the deploy script, the tests and the CI workflow, alongside code that already existed.
 - **Deploy:** run the deployment on our subscription and fix the problems it raised (database region, image
   build, Container Apps environment mode).
 - **Document:** write this README, including the cost, reliability, security and scale analysis, from Azure
@@ -457,8 +461,8 @@ The prompts used include (some shortened):
   for a year to Azure, so we apply what we have learned."
 - "Commit the Azure–AWS, the tear down, the cost, reliability, security, scale and team [sections]."
 
-The output of these prompts was used as the code, configuration and documentation in this repository, and as
-the base for our presentation.
+The output of these prompts was used in the code, configuration and documentation of this repository, and in
+our presentation.
 
 The production system it is compared with (the Oracle Cloud VM) lives in a
 separate private repository, available on request.
