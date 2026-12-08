@@ -1,8 +1,8 @@
 # Prisma — cloud backend, rebuilt for Microsoft Azure
 
 Prisma (prismaworldwide.com) is a Spanish-language news app: it reads hundreds of
-outlets, groups their articles into stories, and writes a short neutral summary
-where **every sentence is linked to the outlets that back it**.
+outlets, groups their articles into stories, and writes a short neutral summary.
+In this rebuild, each sentence is stored with the articles that back it.
 
 In production the backend runs on a single **Oracle Cloud Always Free VM**
 (Ampere A1, ARM, Ubuntu 24.04) driven by `systemd` timers, with the data in
@@ -44,6 +44,25 @@ the same contracts, without the VM.
 | Status page / API | HTTP, scale to zero | **Container App** | same image as the jobs |
 
 The container workloads are also the brief's "our own Dockerfile, pulled from our own ACR".
+
+## Azure ↔ AWS
+
+What we would use for each component on AWS.
+
+| Component | Azure (what we run) | AWS equivalent | Runs | Main difference |
+|---|---|---|---|---|
+| Collect (`ingest`) | Container Apps Job, cron | ECS task on Fargate + EventBridge Scheduler | on a timer | On AWS the schedule is a separate service |
+| AI writing (`pass`) | Container Apps Job, cron | ECS task on Fargate + EventBridge Scheduler | on a timer | Same shape; Lambda would not fit a pass of 1–3 h (15 min limit) |
+| Status page / API | Container App, scales to 0 | ECS service on Fargate + Application Load Balancer | on request | The load balancer is billed even with no traffic |
+| Story requests | Azure Function, queue trigger | Lambda with an SQS event source | event-driven | Lambda stops at 15 min; our Function is set to 30 |
+| Queue | Storage Queue + poison queue | SQS + dead-letter queue | always on | On SQS the dead-letter queue is configured on the queue; here the Functions host moves the message |
+| Database | PostgreSQL Flexible Server B1ms | RDS for PostgreSQL, small burstable instance | always on | Both support login with a cloud identity (Entra / IAM) |
+| Image registry | Container Registry (Basic) | ECR | always on | ECR has no fixed daily fee; it bills storage and transfer |
+| Secrets | Key Vault | Secrets Manager | always on | Secrets Manager bills per secret |
+| Identity | User-assigned managed identity + RBAC roles | IAM roles for tasks and Lambda | – | On AWS we would use one role per workload |
+| Logs and alert | Log Analytics, Application Insights, alert rule | CloudWatch Logs and Alarms, X-Ray, SNS | always on | – |
+| Budget | Cost Management budget | AWS Budgets | – | – |
+| Infrastructure as code | Bicep | CloudFormation or CDK | – | Terraform would cover both clouds |
 
 ## Oracle VPS → Azure, piece by piece
 
@@ -177,6 +196,23 @@ CI (`.github/workflows/deploy.yml`) needs repo secrets `AZURE_CLIENT_ID`,
 credential and Contributor on the resource group) and repo variables `AZURE_RG`,
 `ACR_NAME`, `PREFIX`, `FUNCTION_APP` (printed by `deploy.sh`).
 
+### Tear down
+
+From a working system back to nothing:
+
+```sh
+KV=$(az keyvault list -g rg-prisma --query '[0].name' -o tsv)      # note the name before deleting
+az monitor log-analytics workspace delete -g rg-prisma -n prisma-logs --force true --yes
+az group delete -n rg-prisma --yes                                  # every other resource, and all the data
+az keyvault purge -n "$KV" -l francecentral                         # otherwise kept for 7 days (soft delete)
+az group exists -n rg-prisma                                        # must print: false
+```
+
+This deletes the database and its backups. The purge matters if you want to deploy
+again: the vault name is derived from the resource group, so a soft-deleted vault
+blocks the same name. We have not run the tear down yet, because the system is
+still up for grading.
+
 Useful KQL in the Log Analytics workspace:
 
 ```kusto
@@ -197,23 +233,177 @@ AppRequests
 In the portal: Function App → `synthesisRequest` → **Invocations** shows each
 queued request with its result and log lines.
 
-## Cost (estimate, USD/month, pay-as-you-go list prices)
+## Cost
 
-| Item | Assumption | ≈ $/month |
+**Price source:** [Azure Retail Prices API](https://prices.azure.com/api/retail/prices), pay-as-you-go,
+USD, France Central (PostgreSQL: Spain Central), read on 8 Dec 2026. A month is 730 hours.
+
+### Monthly estimate
+
+"Design load" is the full pipeline with an LLM: 3 min per collection and 2 h per AI pass.
+"Measured load" is what runs today: no LLM key, 41 s per collection and 319 s per pass (medians).
+
+| Item | Unit price | Design load | Measured load |
+|---|---|---|---|
+| PostgreSQL B1ms, always on | $0.0199/h | $14.53 | $14.53 |
+| PostgreSQL storage, 32 GB | $0.1369/GB | $4.38 | $4.38 |
+| Container Apps (2 jobs + API) | $0.000024/vCPU-s, $0.000003/GiB-s, after 180,000 vCPU-s and 360,000 GiB-s free | $30.89 | $0.49 |
+| Container Registry Basic | $0.1666/day | $5.07 | $5.07 |
+| Log alert, every 15 min | $0.50/rule | $0.50 | $0.50 |
+| Storage (queue, Function host) | per operation | ~$0.10 | ~$0.10 |
+| Azure Function | first 100,000 GB-s free | $0 | $0 |
+| Log Analytics | first 5 GB free; we ingest about 0.1 GB/month | $0 | $0 |
+| **Total, without LLM tokens** | | **~$55** | **~$25** |
+
+Container Apps, design load: 4,320 collections × 180 s × 1 vCPU + 120 passes × 7,200 s × 0.5 vCPU
+= 1.21 M vCPU-s, and twice that in GiB-s. LLM tokens would come on top, capped by code at
+$4/run, $10/day and $200/month.
+
+**Why these sizes:** B1ms is a small burstable server and its CPU averages 7–8%. Collect gets
+1 vCPU / 2 GiB because it loads the embedding model; the pass gets half, because with an LLM it
+mostly waits for answers.
+
+### What we actually spent
+
+From Cost Management, resource group `rg-prisma`, 1–8 Dec 2026 (read on 8 Dec, so the last day is partial):
+
+| Service | Actual cost |
+|---|---|
+| Container Registry | €1.09 |
+| Azure Monitor (alert) | €0.10 |
+| Storage | €0.02 |
+| Container Apps | < €0.01 |
+| PostgreSQL, Functions, Log Analytics | €0.00 |
+| **Total** | **€1.21** |
+
+**Why it is lower than the estimate:**
+
+1. **PostgreSQL was free.** The bill shows 170 hours on the meter "B1MS Compute – Free", a free
+   allowance on our student subscription. At list price it is the biggest fixed cost.
+2. **Container Apps stayed inside the monthly free grant** for almost all of the week.
+3. **No LLM.** No key is configured, so stories are extractive summaries and the pass takes minutes, not hours.
+
+Without the free allowances, the same week would have cost about $6.
+
+For comparison, production pays $0 for compute on Oracle Always Free plus Supabase Pro
+($25/month) for the database. Azure costs more at design load, but there is no server to
+patch, no single machine to lose, and no secrets on disk.
+
+## Reliability
+
+### Composite SLA
+
+Percentages from Microsoft's
+[SLA for Online Services](https://www.microsoft.com/licensing/docs/view/Service-Level-Agreements-SLA-for-Online-Services), December 2026.
+Services in a chain multiply:
+
+| Path | Chain | Composite | Downtime allowed per month |
+|---|---|---|---|
+| **Main path:** a reader requests a story | Container Apps 99.95% × Storage Queue 99.9% × Function 99.95% × PostgreSQL 99.9% | **99.70%** | ~2 h 11 min |
+| Reading a story | Container Apps 99.95% × PostgreSQL 99.9% | 99.85% | ~1 h 06 min |
+
+The weakest links are PostgreSQL and the queue, at 99.9% each. Zone-redundant PostgreSQL would
+give 99.99% and lift the main path to 99.79%, but the Burstable tier does not support it and a
+bigger tier costs far more. For a news summary we accept the lower figure.
+
+The queue also softens failures: if the Function or the database is down, a request that
+is already queued waits and is retried.
+
+### Redundancy of each data store
+
+| Store | Choice | What we could lose |
 |---|---|---|
-| Ingest job | 4,320 runs × ~3 min × 1 vCPU / 2 GiB | |
-| Pass job | 120 runs × ~2 h × 0.5 vCPU / 1 GiB (I/O-bound: waits on the LLM) | |
-| → Container Apps compute | 1.21 M vCPU-s + 2.42 M GiB-s, minus free grant (180 k / 360 k) × $0.000024 / $0.000003 | ~31 |
-| PostgreSQL Flexible B1ms + 32 GB | burstable, 1 vCore, 2 GiB | ~16 |
-| Container Registry Basic | $0.167/day | ~5 |
-| Log Analytics, Key Vault, Queue, API | capped at 1 GB/day logs; API scales to zero | ~1–7 |
-| Azure Function (Flex Consumption) | short executions, only when a request is queued; expected to stay inside the monthly free grant | ~0 |
-| **Total** | before LLM tokens (capped at $10/day by code) | **~55–60** |
+| PostgreSQL | One server, no standby, 7 days of backups, no geo-redundant backup | Service stops while the server recovers. If the region is lost, so is the data; recent articles can be collected again from the feeds |
+| Storage account (queue, Function package) | LRS: three copies in one data centre | Queued requests, if that data centre is lost. Readers can ask again |
+| Container Registry | Basic, one region | Nothing permanent: the image is rebuilt from this repository |
+| Key Vault | Soft delete, 7 days | Nothing today: no key is stored |
 
-For comparison, production pays $0 for compute on Oracle Always Free (now 2 OCPU
-/ 12 GB after Oracle halved the free A1 allowance in 2026) plus Supabase Pro
-($25/month) for the database. Azure costs more in cash and less in operations:
-no server to patch, no single machine to lose, scale to zero, and no secrets on disk.
+### What happens to a failed event
+
+1. The Function throws, so the message is not deleted.
+2. It becomes visible again after 5 minutes and is retried, up to 3 attempts in total (`host.json`).
+3. After the third failure the host moves it to `synthesis-requests-poison`. Nothing replays it automatically.
+4. Each failed attempt is a red row in `runs`, and the alert rule (every 15 min) sends an email.
+
+We have not tested the poison queue on Azure: all 6 real invocations succeeded.
+
+**The same event twice** does not create duplicates: articles are unique by URL, and writing a story
+again replaces its sentences in one transaction. It does repeat the work.
+
+**A failed job** is not retried; the next scheduled run picks up the pending work. A lock in the database
+stops two runs of the same job from overlapping.
+
+**Measured, 1–8 Dec:** 1,070 collections and 30 passes finished, all green. "Green" does not mean every
+feed worked: see the limits below.
+
+## Security
+
+### Where secrets live
+
+| Access | How | Secret stored? |
+|---|---|---|
+| PostgreSQL | Entra token of the managed identity; password login is disabled | No |
+| Queue and blobs | Managed identity; account keys are disabled (`allowSharedKeyAccess: false`) | No |
+| Container Registry | Managed identity; admin user is disabled | No |
+| Application Insights | Managed identity; local authentication is disabled | No |
+| LLM key | Key Vault, read by the managed identity | Only if an LLM is configured. Today there is none |
+| Container Apps logs | Workspace key, read by Bicep during the deploy | Held by the platform, never in the repository |
+
+### Which identity has which role
+
+All workloads share one user-assigned identity, `prisma-id`. Each role is scoped to a single resource,
+never to the resource group or subscription:
+
+| Role | Scope | Why |
+|---|---|---|
+| `AcrPull` | the registry | pull our image |
+| `Key Vault Secrets User` | the vault | read the LLM key; cannot change it |
+| `Storage Queue Data Contributor` | the storage account | send, receive and delete messages |
+| `Storage Blob Data Owner` | the storage account | Functions host state and the code package |
+| `Monitoring Metrics Publisher` | Application Insights | send telemetry |
+| PostgreSQL Entra administrator | the database server | read and write data, apply migrations |
+
+### What is open to the internet
+
+Only the API, over HTTPS. The jobs have no ingress and the Function has no HTTP trigger.
+
+### What we would tighten
+
+- **The identity is shared and is database administrator**, so any compromised workload has every role above.
+  Next: one identity per workload and a narrower database role.
+- **`POST /api/stories/:id/request` has no login or rate limit.** Anyone with the URL can queue work. The LLM
+  spend caps limit the cost, but it needs authentication before real use.
+- **The database firewall accepts any Azure service**, including other customers'. They would still need a
+  valid Entra token. Next: a private network.
+
+## Scale
+
+**The first thing to saturate is the `publish` step in PostgreSQL**, not the containers. It recounts the
+outlets of *every* story each time, and `articles.story_id` has no index, so each count scans the articles
+table. The time grows with the square of the number of stories:
+
+| AI pass (UTC) | Stories | `publish` time |
+|---|---|---|
+| 1 Dec, 06:00 | 1,543 | 0.9 s |
+| 3 Dec, 00:00 | 8,741 | 47 s |
+| 5 Dec, 12:00 | 16,361 | 244 s |
+| 8 Dec, 06:00 | 22,586 | 524 s |
+
+- **The Function is hit first**, because it runs the same step after each story. Our 6 invocations averaged
+  3.7 s, but all were on 1 Dec, when the table was small. With today's data a request should take about 9 minutes.
+- **Its 30-minute limit** would be reached at about 42,000 stories: around mid-December at the current
+  2,300–3,000 new stories a day.
+- **The AI pass** has a limit of 5 h 45 min, reached at about 140,000 stories.
+
+**What we would do, in order:**
+
+1. Add an index on `articles(story_id)`.
+2. Make `publish` update only the stories that changed, so its cost follows new articles and not history.
+3. Archive old stories.
+4. Only then pay for a bigger database. A larger server only delays a quadratic problem.
+
+**The next limit** would be database connections: up to 40 Function instances with a pool of up to 5 each is 200,
+too many for a B1ms. We would lower `functionMaxInstances` or add a connection pooler.
 
 ## Known limits / next steps
 
@@ -227,17 +417,48 @@ no server to patch, no single machine to lose, scale to zero, and no secrets on 
   subscription limits), so every query crosses regions (a few ms; fine for this workload).
 - The Function has no "always ready" instance (to stay at ~$0), so the first
   request after a quiet period waits for a cold start of a few seconds.
+- **No LLM is connected on Azure.** The code supports one, but no key is configured, so the published stories
+  are extractive: sentences selected from the outlets' own summaries, not written by AI.
+- **14 of the 55 feeds fail on every collection** (measured on 8 Dec): about half exceed the XML parser's
+  entity limit and the rest return HTTP 403, 404, 406 or 503. The run still counts as green, so the alert does not fire.
+- `publish` slows down as stories accumulate (see Scale).
 - A message that fails 3 times moves to the `synthesis-requests-poison` queue;
   nothing re-plays it automatically yet.
 
+## Team
+
+| Member | Presented |
+|---|---|
+| Ram | Slides 1–4 |
+| Lenard | Slides 5–9 |
+| Manu | Slides 10–16 |
+| Pablo | Slides 17–22 and the demo. Built the original Prisma app; hosts the Azure subscription and this repository |
+
 ## AI acknowledgement
 
-We used Claude Code (Anthropic) as a coding assistant to help write and review
-the code in this repository, including the Azure Function, the Bicep template,
-the deploy script and the CI workflow. We designed the architecture, deployed it
-on our own Azure for Students subscription, fixed the issues the real deploy
-raised (database region, ACR builds, Container Apps environment mode), ran the
-tests, and each member can explain the part they present.
+We acknowledge the use of [Claude Code](https://claude.com/claude-code) (Anthropic) to:
+
+- **Understand the original pipeline:** break down what runs on the Oracle VM and match each process with the
+  Azure service that does the same job.
+- **Write code:** help write and review the code in this repository, including the Azure Function, the Bicep
+  template, the deploy script, the tests and the CI workflow.
+- **Deploy:** run the deployment on our subscription and fix the problems it raised (database region, image
+  build, Container Apps environment mode).
+- **Document:** write this README, including the cost, reliability, security and scale analysis, from Azure
+  billing data, logs and Microsoft's price and SLA documents.
+- **Present:** prepare the slides and speaker script, and edit the video.
+
+The prompts used include (some shortened):
+
+- "Replace the 'ondemand' Container Apps Job with an Azure Function (Node.js, v4 programming model, TypeScript)
+  with a queue trigger on the existing 'synthesis-requests' queue."
+- "What does this code do now? I have to be able to explain each of the steps."
+- "Check if what we say in the presentation is what we are doing, which is adapting what I've been building
+  for a year to Azure, so we apply what we have learned."
+- "Commit the Azure–AWS, the tear down, the cost, reliability, security, scale and team [sections]."
+
+The output of these prompts was used as the code, configuration and documentation in this repository, and as
+the base for our presentation.
 
 The production system it is compared with (the Oracle Cloud VM) lives in a
 separate private repository, available on request.
